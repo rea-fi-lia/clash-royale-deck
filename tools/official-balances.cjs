@@ -23,8 +23,13 @@ function parseArticle(html, source, now = new Date()) {
   for (const block of page.bodyCollection) {
     if (block.text?.json) {
       for(const node of block.text.json.content || []) {
-        if (!/^heading/.test(node.nodeType)) continue;
-        const m=text(node).match(/Balance (?:Update|Changes?)\s*[–—:-]\s*([A-Z][a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d\d))?/);
+        const heading=/^heading/.test(node.nodeType);
+        if (!heading && node.nodeType!=='paragraph') continue;
+        const value=text(node).trim();
+        const datePattern=/Balance (?:Update|Changes?)\s*[–—:-]\s*([A-Z][a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d\d))?/;
+        // Official articles also use a standalone paragraph for the effective date.
+        // Do not interpret dates quoted inside explanatory prose as effective dates.
+        const m=value.match(heading?datePattern:new RegExp('^'+datePattern.source+'$'));
         if(m) {const d=new Date(`${m[1]} ${m[2]}, ${m[3] || year} 00:00:00 GMT`);effectiveAt=Number.isFinite(+d)?d.toISOString().slice(0,10):null;}
       }
     }

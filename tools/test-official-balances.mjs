@@ -105,3 +105,29 @@ test('Void correction updates each pulse and total only for the explicit three-p
  const {actualValue}=require('./balance-verification.cjs');assert.equal(actualValue(c,l.checks[0]),307);
  const wrong=card('void',{'2-4 Targets Damage':'294 x2 (588)'},{Type:'Spell'});applyOfficialBalances({cards:[wrong]},l,helpers);assert.equal(l.status,'review-required');
 });
+
+
+test('standalone paragraph effective dates preserve heading results and future scheduling',()=>{
+ const f=structuredClone(fixture);
+ for(const b of f.props.pageProps.bodyCollection) for(const n of b.text?.json?.content || []) {
+  if(/^heading/.test(n.nodeType)) n.nodeType='paragraph';
+ }
+ for(const now of ['2026-09-10','2026-09-29']) {
+  const original=parseArticle(html(fixture),'x',new Date(now));
+  const paragraph=parseArticle(html(f),'x',new Date(now));
+  const values=p=>({checks:p.checks.map(({articleSha256,...c})=>c),scheduled:p.scheduled.map(({articleSha256,...c})=>c),pending:p.pending});
+  assert.deepEqual(values(paragraph),values(original));
+ }
+ f.props.pageProps.title='Preview Balance Changes';assert.equal(parseArticle(html(f),'x').ignored,true);
+});
+test('dates embedded in paragraphs cannot become effective dates',()=>{
+ for(const wrapper of [s=>'Read about '+s,s=>s+' coming soon',()=> '']) {
+  const f=structuredClone(fixture);
+  for(const b of f.props.pageProps.bodyCollection) for(const n of b.text?.json?.content || []) {
+   if(/^heading/.test(n.nodeType)) {n.nodeType='paragraph';n.content=[{nodeType:'text',value:wrapper(n.content.map(c=>c.value || '').join(''))}];}
+  }
+  const p=parseArticle(html(f),'x',new Date('2026-09-29'));
+  assert.equal(p.checks.length,0);assert.equal(p.scheduled.length,0);
+  assert.ok(p.pending.some(x=>x.reason==='Effective date missing'));
+ }
+});
