@@ -43,6 +43,7 @@ jobs:
           node-version: '22'
 
       - name: Refresh official catalogue and verify artwork
+        id: catalogue
         env:
           CR_TOKEN: ${{ secrets.CR_TOKEN }}
         run: |
@@ -59,6 +60,26 @@ jobs:
           fi
           node tools/update-card-catalogue.js --check
           node --test tools/test-card-catalogue.mjs tools/test-balance-verification.mjs tools/test-official-balances.mjs
+
+      # 台帳の候補を公開せず、定期の本文更新だけを元の版で行う。カード検査は失敗のまま残す。
+      - name: Refresh deck summary after catalogue failure
+        if: failure() && steps.catalogue.outcome == 'failure' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/summary" "$GITHUB_SHA"
+          cd "$RUNNER_TEMP/summary"
+          curl -fsS --max-time 30 https://crdeckbuilders.com/api/meta -o "$RUNNER_TEMP/summary-meta.json"
+          node tools/build-static-content.js --meta "$RUNNER_TEMP/summary-meta.json"
+          node tools/gen-i18n.js
+          python3 tools/check-summary-diff.py
+          node tools/check-card-images.js --lint-only
+          node tools/check-private-leak.js
+          node tools/check-ui-icons.mjs
+          git add -u -- decks.html '*/decks.html' tools/static-content/decks-summary.json sitemap.xml
+          git diff --cached --check
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Refresh daily deck summary"
+          git push origin HEAD:main
 
       - name: Save public catalogue review (no battle or private stats data)
         if: always()
